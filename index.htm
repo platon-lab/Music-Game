@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Rhythm Hero</title>
+    <style>
+        :root {
+            --neon-blue: #00f3ff;
+            --neon-pink: #ff00ff;
+            --neon-purple: #bc13fe;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #000;
+            color: #fff;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        /* Шари інтерфейсу */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            background: rgba(0, 0, 0, 0.85);
+            transition: opacity 0.5s;
+            text-align: center;
+        }
+
+        /* Стиль кнопок */
+        .neon-btn {
+            padding: 20px 50px;
+            font-size: 1.5rem;
+            background: transparent;
+            color: #fff;
+            border: 2px solid var(--neon-pink);
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 0 15px var(--neon-pink);
+            transition: 0.3s;
+            text-transform: uppercase;
+            margin-top: 20px;
+        }
+
+        .neon-btn:active { transform: scale(0.95); }
+
+        .stats {
+            font-size: 1.2rem;
+            margin-bottom: 20px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .stats span {
+            color: var(--neon-blue);
+            font-weight: bold;
+            display: block;
+            text-shadow: 0 0 10px var(--neon-blue);
+        }
+
+        /* Відео */
+        #video-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 5;
+            display: none;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        /* Інструкція */
+        #instruction-layer {
+            background: rgba(0, 0, 0, 0.9);
+            display: none;
+        }
+
+        .instruction-text {
+            max-width: 80%;
+            font-size: 1.1rem;
+            line-height: 1.6;
+            margin-bottom: 20px;
+            color: #ddd;
+        }
+
+        /* Геймплей */
+        #game-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: none;
+            z-index: 10;
+            background: transparent;
+        }
+
+        .targets {
+            position: absolute;
+            bottom: 15%;
+            width: 100%;
+            display: flex;
+            justify-content: space-around;
+            padding: 0 10px;
+            box-sizing: border-box;
+        }
+
+        .target-circle {
+            width: 80px;
+            height: 80px;
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            position: relative;
+        }
+
+        .target-circle.active { border-color: #fff; box-shadow: 0 0 30px #fff; }
+        .lane-1 { border-color: var(--neon-blue); box-shadow: 0 0 15px var(--neon-blue); }
+        .lane-2 { border-color: var(--neon-purple); box-shadow: 0 0 15px var(--neon-purple); }
+        .lane-3 { border-color: var(--neon-pink); box-shadow: 0 0 15px var(--neon-pink); }
+
+        .falling-note {
+            position: absolute;
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            transform: translateX(-50%);
+            z-index: 11;
+        }
+
+        #score-display {
+            position: absolute;
+            top: 40px;
+            width: 100%;
+            text-align: center;
+            font-size: 3rem;
+            font-weight: bold;
+            z-index: 20;
+        }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="ui-layer" class="overlay">
+        <div class="stats">
+            РЕКОРД: <span id="high-score">0</span>
+            ОСТАННЯ СПРОБА: <span id="last-score">0</span>
+        </div>
+        <button id="start-btn" class="neon-btn">ПОЧАТИ</button>
+    </div>
+
+    <div id="video-container">
+        <video id="intro-video" playsinline>
+            <source src="Start.mp4" type="video/mp4">
+        </video>
+    </div>
+
+    <div id="instruction-layer" class="overlay">
+        <h2>ЯК ГРАТИ?</h2>
+        <div class="instruction-text">
+            Натискай на нижні кружечки саме тоді, коли на них падають кольорові ноти. <br><br>
+            Тримай ритм музики, щоб отримати максимум очок!
+        </div>
+        <button id="play-now-btn" class="neon-btn">ГРАТИ</button>
+    </div>
+
+    <div id="game-layer">
+        <div id="score-display">0</div>
+        <div class="targets">
+            <div class="target-circle lane-1" data-lane="0"></div>
+            <div class="target-circle lane-2" data-lane="1"></div>
+            <div class="target-circle lane-3" data-lane="2"></div>
+        </div>
+    </div>
+
+    <script>
+        const uiLayer = document.getElementById('ui-layer');
+        const instructionLayer = document.getElementById('instruction-layer');
+        const videoContainer = document.getElementById('video-container');
+        const video = document.getElementById('intro-video');
+        const gameLayer = document.getElementById('game-layer');
+        const startBtn = document.getElementById('start-btn');
+        const playNowBtn = document.getElementById('play-now-btn');
+        const scoreDisplay = document.getElementById('score-display');
+        
+        let score = 0;
+        let gameActive = false;
+        let instructionShown = false;
+        let lastTapTime = 0;
+        let audioCtx, analyser, source;
+        let notes = [];
+        const music = new Audio('LOL.mp3');
+
+        // Локальне сховище
+        document.getElementById('high-score').innerText = localStorage.getItem('fnf_record') || 0;
+        document.getElementById('last-score').innerText = localStorage.getItem('fnf_last') || 0;
+
+        // Блокування паузи (окрім моменту інструкції)
+        video.onpause = () => { 
+            if (!video.ended && videoContainer.style.display === 'block' && instructionLayer.style.display !== 'flex') {
+                video.play(); 
+            }
+        };
+
+        // Скіп подвійним тапом
+        videoContainer.addEventListener('touchstart', (e) => {
+            const now = Date.now();
+            if (now - lastTapTime < 300) video.currentTime = video.duration - 0.2;
+            lastTapTime = now;
+        });
+
+        startBtn.addEventListener('click', async () => {
+            uiLayer.classList.add('hidden');
+            videoContainer.style.display = 'block';
+            
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                analyser = audioCtx.createAnalyser();
+                source = audioCtx.createMediaElementSource(music);
+                source.connect(analyser);
+                analyser.connect(audioCtx.destination);
+                analyser.fftSize = 64;
+            }
+            if (audioCtx.state === 'suspended') await audioCtx.resume();
+
+            video.play();
+        });
+
+        // ПЕРЕВІРКА ЧАСУ ВІДЕО ДЛЯ ІНСТРУКЦІЇ
+        video.ontimeupdate = () => {
+            if (!instructionShown && video.currentTime >= 24) {
+                instructionShown = true;
+                video.pause();
+                instructionLayer.style.display = 'flex';
+            }
+        };
+
+        // ГРА ЗАКІНЧУЄТЬСЯ, КОЛИ ЗАКІНЧУЄТЬСЯ ВІДЕО
+        video.onended = () => {
+            if (gameActive) endGame();
+        };
+
+        playNowBtn.addEventListener('click', () => {
+            instructionLayer.style.display = 'none';
+            video.play(); // Продовжуємо відео
+            startGame();
+        });
+
+        function startGame() {
+            gameLayer.style.display = 'block';
+            gameActive = true;
+            score = 0;
+            scoreDisplay.innerText = "0";
+            music.play();
+            startBeatDetection();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function startBeatDetection() {
+            const dataArray = new Uint8Array(analyser.frequencyBinCount);
+            let lastSpawn = 0;
+            
+            const checkBeat = () => {
+                if (!gameActive) return;
+                analyser.getByteFrequencyData(dataArray);
+                let bassValue = dataArray[1] + dataArray[2]; 
+                let now = Date.now();
+
+                if (bassValue > 220 && now - lastSpawn > 300) { 
+                    spawnNote();
+                    lastSpawn = now;
+                } else if (now - lastSpawn > 1200) {
+                    spawnNote();
+                    lastSpawn = now;
+                }
+                setTimeout(checkBeat, 50);
+            };
+            checkBeat();
+        }
+
+        function spawnNote() {
+            const lane = Math.floor(Math.random() * 3);
+            const noteEl = document.createElement('div');
+            const colors = ['var(--neon-blue)', 'var(--neon-purple)', 'var(--neon-pink)'];
+            
+            noteEl.className = 'falling-note';
+            noteEl.style.backgroundColor = colors[lane];
+            noteEl.style.boxShadow = `0 0 25px ${colors[lane]}`;
+            noteEl.style.left = `${(lane * 33) + 16.5}%`;
+            noteEl.style.top = '-70px';
+            
+            gameLayer.appendChild(noteEl);
+            notes.push({ lane, y: -70, element: noteEl });
+        }
+
+        function gameLoop() {
+            if (!gameActive) return;
+            const speed = (window.innerHeight / 100) * 1.2;
+
+            for (let i = notes.length - 1; i >= 0; i--) {
+                let note = notes[i];
+                note.y += speed;
+                note.element.style.top = note.y + 'px';
+
+                if (note.y > window.innerHeight) {
+                    note.element.remove();
+                    notes.splice(i, 1);
+                }
+            }
+
+            // Гра тепер керується подією video.onended, але музика може зупинитись раніше, якщо вона коротша
+            if (music.ended) { music.currentTime = 0; music.play(); } // Циклим музику до кінця відео
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        const handleHit = (lane) => {
+            const target = document.querySelector(`.lane-${parseInt(lane)+1}`);
+            target.classList.add('active');
+            setTimeout(() => target.classList.remove('active'), 150);
+
+            const hitZone = window.innerHeight * 0.85; 
+            for (let i = 0; i < notes.length; i++) {
+                let note = notes[i];
+                if (note.lane === parseInt(lane)) {
+                    let dist = Math.abs(note.y - (hitZone - 40));
+                    if (dist < 80) { 
+                        score += 10;
+                        scoreDisplay.innerText = score;
+                        note.element.remove();
+                        notes.splice(i, 1);
+                        if(navigator.vibrate) navigator.vibrate(30);
+                        break;
+                    }
+                }
+            }
+        };
+
+        document.querySelectorAll('.target-circle').forEach(circle => {
+            circle.addEventListener('touchstart', (e) => { e.preventDefault(); handleHit(circle.dataset.lane); });
+            circle.addEventListener('mousedown', () => handleHit(circle.dataset.lane));
+        });
+
+        function endGame() {
+            gameActive = false;
+            music.pause();
+            const record = localStorage.getItem('fnf_record') || 0;
+            if (score > record) localStorage.setItem('fnf_record', score);
+            localStorage.setItem('fnf_last', score);
+            alert(`Кінець!\nТвій рахунок: ${score}`);
+            location.reload();
+        }
+    </script>
+</body>
+</html>
